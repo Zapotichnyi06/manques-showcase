@@ -2,7 +2,7 @@
 
 <p align="center">
   <strong>Live together, no matter the distance.</strong><br />
-  A social app built around everyday moments and the people who matter.
+  A social app for iPhone built around shared photos and private conversations.
 </p>
 
 <p align="center">
@@ -13,17 +13,17 @@
   <a href="https://github.com/Zapotichnyi06">Created by Roman Zapotichnyi</a>
 </p>
 
-<p align="center"><strong>iOS available · Android in development</strong></p>
-
 ---
 
-## The idea
+## Two friends, one post
 
-Distance changes how people share their lives. A quick photo, a voice message, or a small moment from the day can make someone feel closer.
+On your walk home, you take a photo of the rain on your street. A friend in another city replies with a photo of the view from their kitchen. **Duo Shot** brings both photos together in one post.
 
-I created Manques to bring those interactions into one place: capture what is happening around you, include your own perspective, and keep the conversation going with friends.
+I wanted friends to be able to make something together even when their schedules don’t line up. That’s why a Duo Shot invitation gives your friend up to 24 hours to add their photo.
 
-## Moments from Manques
+## Through both cameras
+
+You can also use both cameras on one iPhone to capture the view in front of you and your reaction to it.
 
 <table>
   <tr>
@@ -34,81 +34,81 @@ I created Manques to bring those interactions into one place: capture what is ha
   </tr>
 </table>
 
-*Examples of shared moments from the [Manques website](https://manques.app/), showing both camera perspectives.*
+[Watch the 12-second gallery preview](assets/moments-preview.mp4) · [See the original gallery on manques.app](https://manques.app/)
 
-[Watch the 12-second gallery preview](assets/moments-preview.mp4) — a sequence using the same website images.
+## Sharing on iPhone
 
-## What people can do
+- **Posts.** Take photos or record video with one or both cameras. Add a song, tag friends, include a place and choose who can see the post.
+- **Conversations.** Share a post in a chat, reply with a voice message or send a photo that opens once.
+- **Listening rooms.** See what friends are playing and join their Spotify Jam from the conversation list.
 
-- **Share their world.** Create photo and video posts with front and back camera perspectives, captions, music, places, mentions, and privacy controls.
-- **Stay in touch.** Send direct messages, voice messages, and quick notes.
-- **Make memories together.** Take part in Daily Moments and Duo Shot experiences with friends.
-- **Keep up with friends.** Explore profiles and posts, follow people, and receive activity and message notifications.
+### In the iOS development build
+
+- **Duo Shot calendar.** Each pair of friends can look back through their shared photos and see how many days in a row they’ve completed a Duo Shot.
+- **Quick photos.** Send the same photo to several friends in separate private chats. You have three seconds to cancel. The gallery shows the photo once, with a delivery status for each friend.
+- **Home Screen widgets.** Check the time left on a Duo Shot invitation, see your longest active streak or open the camera directly.
 
 ## My role
 
-Manques is my own product. My work spans the experience people see and the systems behind it:
+I created Manques and designed the camera, feed and messaging experience. I develop the native iPhone app, manage App Store releases and maintain the [product website](https://manques.app/). I also built the backend for publishing, media uploads, real-time chat and notifications.
 
-- Product direction, interface design, and interaction flows.
-- Native iOS development and App Store releases.
-- Native Android development, with the Android app still in progress.
-- Backend APIs, real-time communication, data, and media integration.
-- The public product website and ongoing maintenance.
-
-## Engineering focus
-
-Building a social app involves more than its initial screens. Much of my work goes into what happens when the connection drops, a request finishes late, or the same content appears in several places.
-
-| Challenge | Approach | User-facing goal |
-| --- | --- | --- |
-| Publishing on an unstable connection | A persistent photo publishing queue, visible progress, retry controls, and reconciliation after uncertain submissions. | Keep pending work understandable and avoid duplicate posts when recovering from interruptions. |
-| Keeping conversations current | Real-time updates alongside pending-message state and reconnection handling. | Keep sending and retry states clear as connectivity changes. |
-| Updating content across screens | Coordinated local state, cache updates, pagination, and explicit loading, unavailable, and error states. | Keep feeds, profiles, and shared content consistent after changes. |
-
-### System overview
+## Architecture
 
 ```mermaid
 flowchart TD
-    IOS["iOS app · Swift / SwiftUI / UIKit"]
-    ANDROID["Android app · Kotlin / Jetpack Compose<br/>In development"]
-    LOCAL["On-device state, cache and pending work"]
-    API["Application APIs · Next.js / Node.js"]
-    LIVE["Real-time communication · Socket.IO"]
-    DATA["Application data · PostgreSQL"]
-    MEDIA["Media · S3-compatible object storage"]
-    WEB["Product website · React / Next.js"]
+    IOS["iPhone app<br/>Post queue and chat outbox"]
+    WIDGETS["Home Screen widgets<br/>WidgetKit"]
+    API["HTTP API<br/>Next.js"]
+    LIVE["Real-time service<br/>Socket.IO"]
+    MEDIA["Object storage<br/>S3-compatible"]
+    DB[("PostgreSQL")]
+    WORKER["Notification worker"]
+    APNS["Push notifications<br/>APNs"]
 
-    IOS --- LOCAL
-    IOS <--> API
-    ANDROID <--> API
-    IOS <--> LIVE
-    ANDROID <--> LIVE
-    API --> DATA
-    LIVE --> DATA
-    API --> MEDIA
-    WEB -. "Introduces the product" .-> IOS
+    IOS -->|Shared snapshot| WIDGETS
+    IOS <-->|HTTPS| API
+    IOS <-->|Live events| LIVE
+    IOS -->|Direct uploads| MEDIA
+    API <--> DB
+    LIVE <--> DB
+    DB -->|Queued notifications| WORKER
+    WORKER --> APNS
 ```
 
-This diagram presents the main responsibilities at a high level.
+The iPhone app asks the API for a signed upload URL, then sends the file directly to object storage. The API stores the post and its media references in PostgreSQL.
 
-### Technology in context
+Socket.IO carries live events while the app is connected. A background worker sends queued notifications through APNs.
 
 | Area | Technologies |
 | --- | --- |
-| iOS | Swift, SwiftUI, UIKit, AVFoundation |
-| Android | Kotlin, Jetpack Compose |
-| Web and APIs | TypeScript, React, Next.js, Node.js |
-| Real-time communication | Socket.IO |
+| iPhone app and camera | Swift, SwiftUI, UIKit, AVFoundation |
+| Widgets | WidgetKit, App Groups |
+| Website and API | TypeScript, React, Next.js, Node.js |
+| Messaging and notifications | Socket.IO, APNs |
 | Data and media | PostgreSQL, S3-compatible object storage |
 
-## Try Manques
+## Engineering decisions
 
-The iPhone app is available on the [App Store](https://apps.apple.com/fr/app/manques/id6761126845). Visit [manques.app](https://manques.app/) to explore the product. Android is in development.
+### Recovering a photo post after a timeout
+
+The server can save a photo post even if the response never reaches the phone. I built a persistent queue that keeps track of the uploaded photos. After reconnecting, the app checks recent posts for those same photos. If it finds a match, it marks the post as published and skips the retry.
+
+### Handling the same Duo Shot reply twice
+
+The server locks the invitation while processing the reply. A single PostgreSQL transaction saves the joint post, records the day for the pair’s streak and queues the notification. If the phone resends the reply, the server returns the existing result. Even if the pair shares several posts in a day, their streak advances only once.
+
+### Resuming chat after a disconnect
+
+The app compares its local outbox with recent messages in each affected chat. It removes confirmed messages from the queue and retries the rest in order. If a message needs the sender’s attention, the app marks it as failed and lets later messages go through.
+
+### Keeping the feed and profile in sync
+
+A feed request can finish after someone edits or deletes a post from their profile. Both screens use a shared post store. It tracks changes made while requests are in flight and ignores deleted post IDs, so a late response can’t put a deleted post back on screen.
 
 ## About this repository
 
-This repository is a public portfolio case study. The application source code is private. It contains only this presentation, selected images already published on the Manques website, and a short gallery video made from those images.
+This public case study contains the gallery images and a short video made from them. The application source code is private.
 
 Manques branding and presentation materials remain the property of their respective rights holders.
 
-For collaboration or technical conversations: [Telegram](https://t.me/Zapotichnyi_06) · [Email](mailto:romanzapotichnyi184@gmail.com).
+[App Store](https://apps.apple.com/fr/app/manques/id6761126845) · [Website](https://manques.app/) · [Telegram](https://t.me/Zapotichnyi_06) · [Email](mailto:romanzapotichnyi184@gmail.com)
